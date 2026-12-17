@@ -1,3 +1,5 @@
+import { loadFinale } from "./finale";
+import type { Finale } from "../lib/finale";
 import { createAdminClient } from "../lib/supabase/admin";
 import { getPickCompletion } from "../lib/pick-form";
 import { loadSeasonDashboard } from "./season";
@@ -5,6 +7,7 @@ import { loadSeasonDashboard } from "./season";
 export type HomeEpisode = { id: number; title: string; lockAt: string; revealAt: string };
 export type HomeSummary = {
   loadedAt: number;
+  finale?: Finale | null;
   joined: boolean;
   displayName: string;
   episode: HomeEpisode | null;
@@ -38,7 +41,7 @@ export async function loadHomeSummary(userId: string | null): Promise<HomeSummar
     pickStatus: "missing", selectedCount: 0, requiredCount: 3, carriedFromEpisodeId: null, updatedAt: null,
     standings: [], totalPoints: 0, rank: null, latestScoredEpisode: null,
   };
-  if (!home.joined || !userId) return home;
+  if (!home.joined || !userId) return { ...home, finale: await loadFinale(null, loadedAt) };
   const [saved, season] = await Promise.all([
     episode ? db.from("picks").select("favorite_id,immunity_pick,boot_pick,carried_from_episode_id,updated_at").eq("user_id", userId).eq("episode_id", episode.id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     loadSeasonDashboard(userId),
@@ -47,7 +50,7 @@ export async function loadHomeSummary(userId: string | null): Promise<HomeSummar
   const pick = saved.data;
   const completion = getPickCompletion({ favoriteId: pick?.favorite_id, immunityPick: pick?.immunity_pick, bootPick: pick?.boot_pick, individualGamePick: membership.data?.individual_game_pick }, episode?.id === 1);
   return {
-    ...home,
+    ...home, finale: await loadFinale(season, loadedAt),
     selectedCount: completion.selectedCount, requiredCount: completion.total,
     pickStatus: !pick ? "missing" : !completion.complete ? "incomplete" : pick.carried_from_episode_id != null ? "carried" : "saved",
     carriedFromEpisodeId: pick?.carried_from_episode_id ?? null, updatedAt: pick?.updated_at ?? null,
