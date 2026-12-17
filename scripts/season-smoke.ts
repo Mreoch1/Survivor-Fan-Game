@@ -274,6 +274,37 @@ try {
   assert.match(html, /1\.5/);
   assert.doesNotMatch(html, /SECRET_FUTURE|HIDDEN_FUTURE|could not load/);
   assert.ok(queries.some(query => query.includes("results_published=eq.true") && query.includes("reveal_at=lte.")), "Published/reveal filtering reaches the database");
+  // Keep championship coverage independent of the real season and local time.
+  const originalFinale = results[3].finale_winner;
+  results[3].finale_winner = null;
+  for (let id = 5; id <= 13; id++) {
+    episodes.push({ ...episodes[0], id, results_published: id !== 13, results_posted: id !== 13,
+      reveal_at: id === 13 ? "2026-12-21T11:30:00Z" : episodes[0].reveal_at });
+    results.push({ ...results[1], episode_id: id, finale_winner: id === 13 ? castIds.winner : null,
+      finalists: id === 13 ? [castIds.finalist, castIds.other] : [] });
+  }
+  const finalePage = async (path: string, signedIn: boolean) => {
+    const response = await fetch(appUrl + path, signedIn ? { headers: { cookie: cookieFor("a") } } : {});
+    assert.equal(response.status, 200);
+    return (await response.text()).replaceAll("<!-- -->", "");
+  };
+  for (const page of [await finalePage("/", false), await finalePage("/", true), await finalePage("/season", true)]) {
+    assert.match(page, /finale-clock/);
+    assert.match(page, /Monday, December 21 at 6:30 AM ET/);
+    assert.doesNotMatch(page, /League champion|Sole Survivor|SECRET_FUTURE/);
+  }
+  Object.assign(episodes[12], { results_published: true, results_posted: true, reveal_at: episodes[0].reveal_at });
+  for (const path of ["/", "/season"]) {
+    const page = await finalePage(path, true);
+    assert.match(page, /League champion/);
+    assert.match(page, /Won by 1.5 points/);
+    assert.doesNotMatch(page, /PRIVATE_OTHER_|SECRET_FUTURE|Waiting for the next episode/);
+  }
+  assert.doesNotMatch(await finalePage("/", false), /Camp Alpha|Camp Bravo|Sole Survivor|League champion/);
+  episodes.splice(4);
+  results.splice(4);
+  results[3].finale_winner = originalFinale;
+
   const campfire = await fetch(`${appUrl}/campfire`, { headers: { cookie: cookieFor("a") } });
   assert.match(await campfire.text(), /Episode 4 league highlights/);
   emptySeason = true;

@@ -1,3 +1,4 @@
+import { FINALE_EPISODE } from "./finale";
 import { buildPointBreakdown, type PointRow, type RecapPick } from "./recap-email";
 import { playerLabel } from "./player-label";
 import { scoreSeasonPick } from "./scoring";
@@ -221,7 +222,15 @@ export function buildSeasonDashboard({ viewerId, profiles, episodes, picks, resu
         episodes };
     });
   const overall = publicBoard(totals);
+  const last = resultByEpisode.get(FINALE_EPISODE);
+  const survivor = finaleEpisode?.id === FINALE_EPISODE && published.length === FINALE_EPISODE &&
+    published.every((episode, i) => episode.id === i + 1) && last?.finale_winner &&
+    Array.isArray(last.finalists) && last.finalists.length === 2 &&
+    new Set([last.finale_winner, ...last.finalists]).size === 3 && last.finalists.every(id => castawayName(id))
+    ? castawayName(last.finale_winner) : null;
   return {
+    loadedAt: now.getTime(),
+    finale: survivor ? { survivor, scoredQuestions: popupLedger.map(entry => entry.question.id) } : null,
     playerName: playerLabel(viewer.team_name, viewer.display_name),
     totalPoints: (totals.get(viewerId) || 0) + popupPointsAt(popupLedger, viewerId, now),
     popupPoints: popupPointsAt(popupLedger, viewerId, now),
